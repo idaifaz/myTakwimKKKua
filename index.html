@@ -1140,7 +1140,7 @@ function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
         horizontalCentered: true, margins: { left: 0.3, right: 0.3, top: 0.35, bottom: 0.35, header: 0, footer: 0 } }
     });
     ws.columns = [{ width: 10.14 }, { width: 10.14 }, { width: 10.14 }, { width: 10.14 }, { width: WIDTH.E }, { width: WIDTH.F }, { width: WIDTH.G }];
-    let r = 1;
+    let r = 1, maxH = 0;
 
     const banner = (text, size, height) => {
       ws.mergeCells(r, 1, r, 7);
@@ -1151,7 +1151,8 @@ function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
     };
     if (si === 0) { banner('TAKWIM AKTIVITI TAHUNAN ' + year, 22, 45); banner('KOLEJ KOMUNITI KUANTAN', 18, 30); }
 
-    months.forEach(m => {
+    months.forEach((m, mi) => {
+      const mStart = r;
       // Tajuk bulan
       ws.mergeCells(r, 1, r, 7);
       const mh = ws.getCell(r, 1);
@@ -1188,13 +1189,11 @@ function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
         if (wk !== wkNo) { closeWeek(r - 1); wkNo = wk; wkStart = r; }
         const dayBg = dow === 0 || dow === 6 ? C.wkend : C.white;
 
-        const items = (holByDate[iso] || []).map(h => ({ kind: 'cuti', E: h.nama, F: '', G: h.jenis, bg: C[String(h.jenis).replace('*', '')] || C.Persekutuan }))
+        // Lajur Catatan sengaja dibiarkan kosong (untuk diisi sendiri selepas dicetak)
+        const items = (holByDate[iso] || []).map(h => ({ kind: 'cuti', E: h.nama, F: '', G: '', bg: C[String(h.jenis).replace('*', '')] || C.Persekutuan }))
           .concat((actByDate[iso] || []).map(a => {
             const nama = a.nama + (a.tamat && a.tamat !== a.mula ? ' (' + fmt(a.mula) + ' – ' + fmt(a.tamat) + ')' : '');
-            const notes = [];
-            if (a.catatan) notes.push(a.catatan);
-            if (a.perlu === 'Ya' && +a.amaun) notes.push('Peruntukan: RM ' + Number(a.amaun).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (a.kodOS ? ' (' + a.kodOS + ')' : ''));
-            return { kind: 'aktiviti', E: nama, F: a.unit || '', G: notes.join('\n'), bg: dayBg };
+            return { kind: 'aktiviti', E: nama, F: a.unit || '', G: '', bg: dayBg };
           }));
         if (!items.length) items.push({ kind: 'kosong', E: '', F: '', G: '', bg: dayBg });
 
@@ -1220,7 +1219,21 @@ function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
         });
       }
       closeWeek(r - 1);
+      // Satu halaman bagi setiap bulan: page break selepas bulan ini, dan kira tinggi bulan
+      // (termasuk banner tajuk pada halaman pertama) untuk menentukan skala cetakan.
+      let h = 0;
+      for (let i = (si === 0 && mi === 0 ? 1 : mStart); i < r; i++) h += ws.getRow(i).height || 15;
+      maxH = Math.max(maxH, h);
+      if (mi < months.length - 1) ws.getRow(r - 1).addPageBreak();
     });
+
+    // Skala cetakan: muat lebar A4, dan bulan paling panjang muat satu halaman.
+    // (Lebar lajur dianggar w×8+5 piksel, sedikit longgar kerana fon Aptos lebih lebar; 1 piksel = 0.75 pt.
+    //  Ruang cetak A4 selepas margin ≈ 552 × 791 pt.)
+    const widthPt = ws.columns.reduce((t, c) => t + (c.width * 8 + 5) * 0.75, 0);
+    const scale = Math.floor(Math.min(552 / widthPt, 791 / maxH) * 100) - 1;
+    ws.pageSetup.fitToPage = false;
+    ws.pageSetup.scale = Math.max(10, Math.min(100, scale));
   });
   return wb;
 }
