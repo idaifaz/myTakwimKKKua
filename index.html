@@ -191,6 +191,10 @@
   .psign .f span:last-child { border-bottom: 1px dotted #999; min-height: 14px; }
 
   .export { text-align: center; max-width: 460px; margin: 0 auto; }
+  .export-grid { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; align-items: stretch; }
+  .export-grid .export { flex: 1 1 340px; margin: 0; display: flex; flex-direction: column; }
+  .export-grid .export .hint { flex: 1; }
+  .export-grid .export .fld { flex: none; }
   .export .big { width: 64px; height: 64px; border-radius: 50%; background: #dcfce7; color: var(--green); display: grid; place-items: center; margin: 6px auto 12px; }
   .export .big svg.i { width: 28px; height: 28px; }
 
@@ -384,12 +388,21 @@
 
   <section class="page" id="page-laporan">
     <div class="page-h"><h2>Laporan &amp; Eksport</h2><p>Muat turun draf takwim untuk tujuan laporan</p></div>
+    <div class="export-grid">
     <div class="card export">
       <div class="big"><svg class="i"><use href="#i-file"/></svg></div>
       <h3 style="justify-content:center">Eksport Takwim Tahunan (Excel)</h3>
       <p class="hint" style="margin-bottom:14px">Takwim tahunan dalam 3 worksheet (JAN–APR, MEI–OGOS, SEPT–DIS), satu baris setiap hari, termasuk cuti umum Pahang.</p>
       <div class="fld" style="margin-bottom:12px"><select id="eYear"></select></div>
       <button class="btn green" id="btnExport" style="width:100%"><svg class="i"><use href="#i-down"/></svg>Muat Turun Excel</button>
+    </div>
+    <div class="card export">
+      <div class="big" style="background:var(--teal-l);color:var(--teal)"><svg class="i"><use href="#i-check"/></svg></div>
+      <h3 style="justify-content:center">Eksport Takwim dengan Status Pelaksanaan</h3>
+      <p class="hint" style="margin-bottom:14px">Format sama dengan takwim tahunan. Aktiviti yang sudah dilaksanakan berwarna teal cair dengan catatan “Dah dilaksanakan”; yang belum kekal putih.</p>
+      <div class="fld" style="margin-bottom:12px"><select id="eYear2"></select></div>
+      <button class="btn" id="btnExport2" style="width:100%;background:var(--teal)"><svg class="i"><use href="#i-down"/></svg>Muat Turun Excel</button>
+    </div>
     </div>
   </section>
 
@@ -700,8 +713,9 @@ function fillSelectors() {
   setOptions($('#lMonth'), [['', 'Semua Bulan']].concat(BULAN.map((b, i) => [pad(i + 1), b])), true);
   setOptions($('#pYear'), ys.map(y => [y, y]), true);
   setOptions($('#eYear'), ys.map(y => [y, 'Tahun ' + y]), true);
+  setOptions($('#eYear2'), ys.map(y => [y, 'Tahun ' + y]), true);
   if (first) {
-    $('#pYear').value = defY; $('#eYear').value = defY;
+    $('#pYear').value = defY; $('#eYear').value = defY; $('#eYear2').value = defY;
     $('#dYear').value = dashY; // dashboard mula dengan TAHUN_DASHBOARD (atau tahun semasa)
     $('#lYear').value = dashY; // senarai aktiviti juga mula dengan tahun takwim semasa
     $('#pMonth').innerHTML = BULAN.map((b, i) => '<option value="' + pad(i + 1) + '">' + b + '</option>').join('');
@@ -1119,7 +1133,9 @@ const CUTI_PAHANG = {
 };
 
 /* XLSX-BUILDER-START */
-function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
+function buildTakwimWorkbook(ExcelJS, year, acts, cuti, opts) {
+  // opts.status: tandakan aktiviti yang sudah dilaksanakan (teal cair + catatan "Dah dilaksanakan")
+  const withStatus = !!(opts && opts.status);
   const BLN = ['JANUARI','FEBRUARI','MAC','APRIL','MEI','JUN','JULAI','OGOS','SEPTEMBER','OKTOBER','NOVEMBER','DISEMBER'];
   const HURUF = ['A','I','S','R','K','J','S']; // Ahad..Sabtu
   const p2 = (n) => String(n).padStart(2, '0');
@@ -1127,7 +1143,7 @@ function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
   const FONT = 'Aptos';
   const C = { navy: 'FF17374B', teal: 'FF176B72', headBg: 'FFE7F2F2', weekBg: 'FFF7FAFB', ink: 'FF203746',
     line: 'FFD9E2E7', wkend: 'FFF0F3F5', white: 'FFFFFFFF',
-    Persekutuan: 'FFE3EDF8', Negeri: 'FFDDEFEA', Gantian: 'FFFFF2D6', 'Cuti Khas': 'FFFFF2D6' };
+    done: 'FFD5F2EE', Persekutuan: 'FFE3EDF8', Negeri: 'FFDDEFEA', Gantian: 'FFFFF2D6', 'Cuti Khas': 'FFFFF2D6' };
   const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
   const side = (style) => ({ style, color: { argb: C.line } });
   const hair = { top: side('hair'), left: side('hair'), bottom: side('hair'), right: side('hair') };
@@ -1176,7 +1192,7 @@ function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
       c.fill = fill(C.navy); c.alignment = { horizontal: 'center', vertical: 'middle' };
       ws.getRow(r).height = height; r++;
     };
-    if (si === 0) { banner('TAKWIM AKTIVITI TAHUNAN ' + year, 22, 45); banner('KOLEJ KOMUNITI KUANTAN', 18, 30); }
+    if (si === 0) { banner('TAKWIM AKTIVITI TAHUNAN ' + year + (withStatus ? ' (STATUS PELAKSANAAN)' : ''), 22, 45); banner('KOLEJ KOMUNITI KUANTAN', 18, 30); }
 
     months.forEach((m, mi) => {
       const mStart = r;
@@ -1220,7 +1236,8 @@ function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
         const items = (holByDate[iso] || []).map(h => ({ kind: 'cuti', E: h.nama, F: '', G: '', bg: C[String(h.jenis).replace('*', '')] || C.Persekutuan }))
           .concat((actByDate[iso] || []).map(a => {
             const nama = a.nama + (a.tamat && a.tamat !== a.mula ? ' (' + fmt(a.mula) + ' – ' + fmt(a.tamat) + ')' : '');
-            return { kind: 'aktiviti', E: nama, F: a.unit || '', G: '', bg: dayBg };
+            const done = withStatus && a.laksana;
+            return { kind: 'aktiviti', E: nama, F: a.unit || '', G: done ? 'Dah dilaksanakan' : '', bg: done ? C.done : dayBg, done };
           }));
         if (!items.length) items.push({ kind: 'kosong', E: '', F: '', G: '', bg: dayBg });
 
@@ -1232,7 +1249,8 @@ function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
             if (it[col]) c.value = it[col];
             c.fill = fill(it.bg); c.border = hair;
             c.alignment = { vertical: 'middle', wrapText: true, horizontal: col === 'F' ? 'center' : undefined };
-            c.font = { name: FONT, size: 11, color: { argb: col === 'E' && it.kind === 'cuti' ? C.navy : C.ink }, bold: col === 'E' && it.kind === 'cuti' };
+            c.font = { name: FONT, size: 11, color: { argb: col === 'E' && it.kind === 'cuti' ? C.navy : (col === 'G' && it.done ? C.teal : C.ink) }, bold: (col === 'E' && it.kind === 'cuti') || (col === 'G' && !!it.done) };
+            if (col === 'G' && it.done) c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
           });
           row.height = it.kind === 'kosong' ? 27 : heightFor(it, it.kind === 'cuti' ? 31.5 : 27);
           r++;
@@ -1269,20 +1287,22 @@ function buildTakwimWorkbook(ExcelJS, year, acts, cuti) {
 function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Gagal memuat ' + src)); document.head.appendChild(s); });
 }
-$('#btnExport').addEventListener('click', async () => {
-  const y = +$('#eYear').value;
+async function exportTakwim(withStatus) {
+  const y = +$(withStatus ? '#eYear2' : '#eYear').value;
   busy(true);
   try {
     if (typeof ExcelJS === 'undefined') await loadScript('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
-    const wb = buildTakwimWorkbook(ExcelJS, y, S.all, CUTI_PAHANG[y] || []);
+    const wb = buildTakwimWorkbook(ExcelJS, y, S.all, CUTI_PAHANG[y] || [], { status: withStatus });
     const buf = await wb.xlsx.writeBuffer();
     const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    const a = document.createElement('a'); a.href = url; a.download = y + '_TAKWIM_TAHUNAN_KKKUA.xlsx';
+    const a = document.createElement('a'); a.href = url; a.download = y + (withStatus ? '_TAKWIM_STATUS_PELAKSANAAN_KKKUA.xlsx' : '_TAKWIM_TAHUNAN_KKKUA.xlsx');
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
     busy(false);
     toast(CUTI_PAHANG[y] ? 'Fail Excel dijana.' : 'Fail Excel dijana. Senarai cuti umum ' + y + ' belum dimasukkan dalam sistem.');
   } catch (e) { busy(false); toast('Eksport gagal: ' + e.message + '. Semak sambungan internet.', true); }
-});
+}
+$('#btnExport').addEventListener('click', () => exportTakwim(false));
+$('#btnExport2').addEventListener('click', () => exportTakwim(true));
 
 /* ================= Urus pengguna (admin) ================= */
 const STATUS_LBL = { YA: 'Aktif', MENUNGGU: 'Menunggu', TIDAK: 'Tidak Aktif' };
