@@ -12,11 +12,13 @@ const SHEET_USERS = 'Users';
 const SHEET_LOGEMEL = 'LogEmel'; // rekod setiap cubaan hantar emel (untuk semakan admin)
 const AKTIVITI_HEADERS = ['ID', 'Pengisi', 'Unit', 'NamaProgram', 'TarikhMula', 'TarikhTamat',
   'PerluPeruntukan', 'KodOS', 'Amaun', 'Catatan', 'DikemasKini', 'Oleh',
-  'EmelPemilik', 'Ingat30', 'Ingat7'];
+  'EmelPemilik', 'Ingat30', 'Ingat7', 'Laksana'];
 // EmelPemilik: emel pengguna yang MULA-MULA menambah aktiviti (tidak berubah bila diedit).
 // Ingat30 / Ingat7: tarikh mula yang peringatannya sudah dihantar. Jika tarikh mula
 // ditukar, nilainya tidak sepadan lagi, jadi peringatan baharu akan dihantar.
 const COL_PEMILIK = 13, COL_INGAT30 = 14, COL_INGAT7 = 15; // lajur M, N, O (1-based)
+// Laksana: 'Ya' apabila admin menanda aktiviti sudah dilaksanakan (lajur P).
+const COL_LAKSANA = 16;
 // Aktif: 'YA' (boleh log masuk) | 'MENUNGGU' (daftar sendiri, belum diluluskan) | 'TIDAK' (dinyahaktif)
 const USER_HEADERS = ['Email', 'Nama', 'Role', 'Salt', 'Hash', 'Aktif', 'Didaftar'];
 const SESSION_TTL = 6 * 60 * 60; // 6 jam (had maksimum CacheService)
@@ -48,7 +50,8 @@ const API_ACTIONS = {
   listUsers: apiListUsers,
   updateUser: apiUpdateUser,
   rejectUser: apiRejectUser,
-  resetPassword: apiResetPassword
+  resetPassword: apiResetPassword,
+  setLaksana: apiSetLaksana
 };
 
 function doPost(e) {
@@ -73,7 +76,7 @@ function setup() {
   if (!sh) sh = ss.insertSheet(SHEET_AKTIVITI);
   if (sh.getLastRow() === 0) sh.appendRow(AKTIVITI_HEADERS);
   if (sh.getLastRow() > 0) sh.getRange(1, 1, 1, AKTIVITI_HEADERS.length).setValues([AKTIVITI_HEADERS]); // tambah lajur baharu jika ada
-  sh.getRange('A:O').setNumberFormat('@'); // simpan semua sebagai teks (elak isu zon masa tarikh)
+  sh.getRange('A:P').setNumberFormat('@'); // simpan semua sebagai teks (elak isu zon masa tarikh)
   sh.setFrozenRows(1);
 
   let us = ss.getSheetByName(SHEET_USERS);
@@ -355,7 +358,8 @@ function apiGetAll(token) {
     if (!r[0]) continue;
     out.push({
       id: r[0], pengisi: loggedIn ? r[1] : '', unit: r[2], nama: r[3], mula: r[4], tamat: r[5],
-      perlu: r[6], kodOS: r[7], amaun: Number(r[8]) || 0, catatan: r[9], dikemaskini: r[10]
+      perlu: r[6], kodOS: r[7], amaun: Number(r[8]) || 0, catatan: r[9], dikemaskini: r[10],
+      laksana: cellStr_(r[COL_LAKSANA - 1]) === 'Ya'
     });
   }
   return out;
@@ -396,7 +400,7 @@ function apiSave(token, a) {
       return a.id;
     }
     const id = 'A' + Date.now().toString(36).toUpperCase();
-    sh.appendRow([id].concat(vals, [now, s.email, s.email, '', '']));
+    sh.appendRow([id].concat(vals, [now, s.email, s.email, '', '', '']));
     return id;
   } finally {
     lock.releaseLock();
@@ -413,6 +417,24 @@ function apiDelete(token, id) {
     if (!row) throw new Error('Aktiviti tidak dijumpai.');
     sh.deleteRow(row);
     return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Admin tanda aktiviti sudah / belum dilaksanakan. */
+function apiSetLaksana(token, id, laksana) {
+  requireAuth_(token, ['admin']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_AKTIVITI);
+    const row = findRow_(sh, id);
+    if (!row) throw new Error('Aktiviti tidak dijumpai.');
+    const h = sh.getRange(1, COL_LAKSANA);
+    if (!cellStr_(h.getValue())) h.setValue('Laksana'); // tajuk lajur untuk sheet lama
+    sh.getRange(row, COL_LAKSANA).setNumberFormat('@').setValue(laksana ? 'Ya' : '');
+    return !!laksana;
   } finally {
     lock.releaseLock();
   }
@@ -589,6 +611,7 @@ function hantarPeringatan() {
       if (!r[0]) continue;
       const mula = dayNum_(r[4]);
       if (mula === null) continue;
+      if (cellStr_(r[COL_LAKSANA - 1]) === 'Ya') continue; // sudah dilaksana
       const hari = mula - today;
       const pemilik = cellStr_(r[COL_PEMILIK - 1]).toLowerCase();
       const kemaskini = dayNum_(r[10]);

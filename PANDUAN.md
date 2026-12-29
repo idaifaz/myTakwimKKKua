@@ -77,6 +77,12 @@ Nota:
 - Untuk semak tanpa hantar emel, jalankan `semakPeringatan`. Ia senaraikan aktiviti 35 hari akan datang beserta status pemilik.
 - Untuk tukar pemilik, ubah emel dalam lajur M.
 
+## Status laksana aktiviti
+Dalam tab **Senarai & Urus**, admin boleh klik butang **Belum / Dilaksana** di hujung setiap baris untuk menanda sama ada aktiviti sudah dilaksanakan. Status disimpan dalam lajur P (`Laksana`) sheet Aktiviti, dan tajuk lajur ditambah sendiri pada kali pertama butang digunakan.
+- Dalam **Kalendar Tahunan**, aktiviti yang sudah dilaksana bertukar warna kelabu dengan tanda ✓.
+- Staf dan pelawat nampak label "Dilaksana" sahaja; hanya admin boleh menukar status.
+- Aktiviti yang sudah ditanda dilaksana tidak lagi menerima emel peringatan.
+
 ## Akses
 - Sesiapa yang ada pautan boleh **lihat** dashboard, kalendar, cetakan dan eksport. Nama pegawai pengisi hanya dipaparkan kepada pengguna yang log masuk (PDPA).
 - **Tambah, kemas kini dan padam** memerlukan log masuk. Semakan dibuat di server Google.
